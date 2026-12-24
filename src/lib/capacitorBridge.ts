@@ -14,7 +14,9 @@ interface SharePlugin {
 
 interface AppPlugin {
   getLaunchUrl(): Promise<{ url?: string }>
+  minimizeApp(): Promise<void>
   addListener(eventName: 'appUrlOpen', listenerFunc: (event: { url: string }) => void): Promise<{ remove: () => void }>
+  addListener(eventName: 'backButton', listenerFunc: (event: { canGoBack: boolean }) => void): Promise<{ remove: () => void }>
 }
 
 interface FilesystemPlugin {
@@ -122,6 +124,27 @@ export async function onNativeShareIntent(callback: (shared: { text: string; tit
     return () => handle.remove()
   } catch {
     return () => undefined
+  }
+}
+
+/** Intercepts the Android swipe-back gesture and hardware back button. */
+export async function onNativeBackButton(callback: () => void): Promise<() => void> {
+  if (!isNativePlatform()) return () => undefined
+  try {
+    const handle = await App.addListener('backButton', () => callback())
+    return () => handle.remove()
+  } catch {
+    return () => undefined
+  }
+}
+
+/** Minimizes the Android app instead of closing it. */
+export async function minimizeNativeApp(): Promise<void> {
+  if (!isNativePlatform()) return
+  try {
+    await App.minimizeApp()
+  } catch {
+    // ignore
   }
 }
 
