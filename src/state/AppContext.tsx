@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { NativeBiometric } from '@capgo/capacitor-native-biometric'
 import {
   AUTO_LOCK_DEFAULT_MINUTES,
   AVATAR_COLORS,
@@ -45,6 +46,7 @@ import {
 } from '@/lib/crypto'
 import { detectAlerts } from '@/lib/alerts'
 import { packDictionary, packSizeBytes, registerPack, translate, unregisterPack } from '@/lib/i18n'
+import { isNativePlatform } from '@/lib/capacitorBridge'
 import { fireBrowserReminders, requestNotificationPermission, scheduleNativeBackgroundBackup, scheduleNativeReminders } from '@/lib/notifications'
 
 const SELECTED_KEY = 'cw-selected-profile'
@@ -240,6 +242,14 @@ async function decryptRows<T>(key: CryptoKey, rows: EncRow[]): Promise<T[]> {
 }
 
 async function platformAuthenticatorAvailable(): Promise<boolean> {
+  if (isNativePlatform()) {
+    try {
+      const result = await NativeBiometric.isAvailable()
+      return Boolean(result?.isAvailable)
+    } catch {
+      return false
+    }
+  }
   try {
     const pk = window.PublicKeyCredential as typeof PublicKeyCredential | undefined
     if (!pk || typeof pk.isUserVerifyingPlatformAuthenticatorAvailable !== 'function') return false
@@ -550,6 +560,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (profileId: string, key: CryptoKey): Promise<boolean> => {
       try {
         if (!(await platformAuthenticatorAvailable())) return false
+
+        if (isNativePlatform()) {
+          await NativeBiometric.verifyIdentity({
+            title: 'CashWarden',
+            subtitle: 'Enable fingerprint or face unlock',
+            reason: 'Confirm your identity to unlock CashWarden faster on this phone',
+          })
+          const bio = await createBiometricWrap(key)
+          const bioRow: BiometricRow = {
+            profileId,
+            credentialId: 'native-biometric',
+            deviceKey: bio.deviceKey,
+            wrappedKey: bio.wrappedKey,
+          }
+          await db.biometric.put(bioRow)
+          await patchProfile(profileId, { biometricEnabled: true })
+          return true
+        }
+
         const credential = (await navigator.credentials.create({
           publicKey: {
             challenge: randomBytes(32) as BufferSource,
@@ -638,6 +667,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const bio = await db.biometric.get(row.id)
       if (!bio) return false
+
+      if (isNativePlatform() || bio.credentialId === 'native-biometric') {
+        await NativeBiometric.verifyIdentity({
+          title: 'Unlock CashWarden',
+          subtitle: row.name,
+          reason: 'Verify your identity to open your encrypted vault',
+        })
+        const key = await unwrapWithDeviceKey(bio.deviceKey, bio.wrappedKey)
+        await finishUnlock(row, key)
+        return true
+      }
+
       const assertion = await navigator.credentials.get({
         publicKey: {
           challenge: randomBytes(32) as BufferSource,
@@ -670,695 +711,3 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await clearProfileTables(id)
     const remaining = profiles.filter((p) => p.id !== id)
     setProfiles(remaining)
-    setVaultKey(null)
-    setActiveProfileId(null)
-    setData(EMPTY_DATA)
-    setSnapshots([])
-    setSelectedProfileId(remaining[0]?.id ?? null)
-  }, [activeProfileId, profiles])
-
-  const notifySettingChanged = useCallback(() => {
-    toast(translate(latest.current.language, 'setting_changed'))
-  }, [toast])
-
-  const updateProfile = useCallback(
-    async (
-      patch: Partial<Pick<ProfileRow, 'name' | 'avatarColor' | 'avatarPreset' | 'avatarImage' | 'language' | 'autoLockMinutes' | 'appearance'>>,
-    ) => {
-      const id = activeProfileId ?? selectedProfileId
-      if (!id) return
-      await patchProfile(id, patch)
-      notifySettingChanged()
-    },
-    [activeProfileId, selectedProfileId, patchProfile, notifySettingChanged],
-  )
-
-  const updateAppearance = useCallback(
-    async (patch: Partial<Appearance>) => {
-      if (!activeProfile) return
-      const next = { ...activeProfile.appearance, ...patch }
-      await patchProfile(activeProfile.id, { appearance: next })
-      notifySettingChanged()
-    },
-    [activeProfile, patchProfile, notifySettingChanged],
-  )
-
-  const installPack = useCallback(
-    async (code: LanguageCode) => {
-      const profile = latest.current.activeProfile
-      if (!profile || code === 'en') return
-      await storePack(code)
-      // Re-read the row so installing several packs in a row keeps every earlier pick.
-      const row = await db.profiles.get(profile.id)
-      if (!row) return
-      const packs = uniquePacks([...(row.installedPacks ?? []), code])
-      await patchProfile(row.id, { installedPacks: packs })
-    },
-    [patchProfile],
-  )
-
-  const setLanguage = useCallback(
-    async (code: LanguageCode) => {
-      if (!activeProfile) return
-      if (code !== 'en' && !activeProfile.installedPacks.includes(code)) return
-      await patchProfile(activeProfile.id, { language: code })
-      toast(translate(code, 'setting_changed'))
-    },
-    [activeProfile, patchProfile, toast],
-  )
-
-  const removePack = useCallback(
-    async (code: LanguageCode) => {
-      if (!activeProfile || code === 'en') return
-      const packs = activeProfile.installedPacks.filter((c) => c !== code)
-      const patch: Partial<ProfileRow> = { installedPacks: packs }
-      if (activeProfile.language === code) patch.language = 'en'
-      await patchProfile(activeProfile.id, patch)
-      // Packs are cached per device; only drop the stored copy when no other profile needs it.
-      const stillUsed = profiles.some((p) => p.id !== activeProfile.id && p.installedPacks?.includes(code))
-      if (!stillUsed) {
-        await db.packs.delete(code)
-        unregisterPack(code)
-      }
-    },
-    [activeProfile, patchProfile, profiles],
-  )
-
-  const changePin = useCallback(
-    async (oldPin: string, newPin: string, pinLength: 4 | 6): Promise<boolean> => {
-      if (!activeProfile || !vaultKey) return false
-      try {
-        const oldKek = await deriveKEK(oldPin, activeProfile.pinSalt, activeProfile.kdfIterations)
-        const valid = await verifyPinCheck(oldKek, activeProfile.pinCheck)
-        if (!valid) return false
-        const salt = bufToB64(randomBytes(16))
-        const newKek = await deriveKEK(newPin, salt, KDF_ITERATIONS)
-        const wrapped = await wrapVaultKey(vaultKey, newKek)
-        const pinCheck = await createPinCheck(newKek)
-        await patchProfile(activeProfile.id, {
-          pinSalt: salt,
-          pinLength,
-          wrappedKey: wrapped,
-          pinCheck,
-          kdfIterations: KDF_ITERATIONS,
-        })
-        return true
-      } catch (err) {
-        console.warn('[v0] PIN change failed', err)
-        return false
-      }
-    },
-    [activeProfile, vaultKey, patchProfile],
-  )
-
-  const requestReminderPermission = useCallback(async (): Promise<boolean> => {
-    return requestNotificationPermission()
-  }, [])
-
-  // ---------- Items ----------
-  const saveItem = useCallback(
-    async (input: Omit<Item, 'createdAt' | 'updatedAt'> & Partial<Pick<Item, 'createdAt' | 'updatedAt'>>): Promise<Item> => {
-      const profile = latest.current.activeProfile
-      const key = latest.current.vaultKey
-      if (!profile || !key) throw new Error('Vault is locked')
-      const now = new Date().toISOString()
-      const item: Item = {
-        ...input,
-        id: input.id || randomId(),
-        createdAt: input.createdAt ?? now,
-        updatedAt: now,
-      }
-      const enc = await encryptJson(key, item)
-      await db.items.put({ id: item.id, profileId: profile.id, enc })
-      setData((prev) => {
-        const exists = prev.items.some((i) => i.id === item.id)
-        return { ...prev, items: exists ? prev.items.map((i) => (i.id === item.id ? item : i)) : [...prev.items, item] }
-      })
-      return item
-    },
-    [],
-  )
-
-  const deleteItem = useCallback(async (id: string) => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) return
-    await db.items.delete(id)
-    const linkedDocs = latest.current.data.docs.filter((d) => d.linkedItemId === id).map((d) => ({ ...d, linkedItemId: undefined }))
-    for (const doc of linkedDocs) {
-      await db.docs.put({ id: doc.id, profileId: profile.id, enc: await encryptJson(key, doc) })
-    }
-    setData((prev) => ({
-      ...prev,
-      items: prev.items.filter((i) => i.id !== id),
-      docs: prev.docs.map((d) => (d.linkedItemId === id ? { ...d, linkedItemId: undefined } : d)),
-    }))
-  }, [])
-
-  // ---------- Documents ----------
-  const addDocument = useCallback(async (input: AddDocumentInput): Promise<DocMeta> => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) throw new Error('Vault is locked')
-    const bytes = await input.file.arrayBuffer()
-    const enc = await encryptBytes(key, bytes)
-    const id = randomId()
-    await db.files.put({ id, profileId: profile.id, iv: enc.iv, data: enc.data })
-    const meta: DocMeta = {
-      id,
-      name: input.name,
-      mime: input.mime || input.file.type || 'application/octet-stream',
-      size: bytes.byteLength,
-      kind: input.kind,
-      createdAt: new Date().toISOString(),
-      linkedItemId: input.linkedItemId,
-      text: input.text,
-      redFlags: input.redFlags,
-      source: input.source,
-      pages: input.pages,
-    }
-    await db.docs.put({ id, profileId: profile.id, enc: await encryptJson(key, meta) })
-    setData((prev) => ({ ...prev, docs: [meta, ...prev.docs] }))
-    return meta
-  }, [])
-
-  const updateDocument = useCallback(async (id: string, patch: Partial<DocMeta>) => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) return
-    const existing = latest.current.data.docs.find((d) => d.id === id)
-    if (!existing) return
-    const next = { ...existing, ...patch, id }
-    await db.docs.put({ id, profileId: profile.id, enc: await encryptJson(key, next) })
-    setData((prev) => ({ ...prev, docs: prev.docs.map((d) => (d.id === id ? next : d)) }))
-  }, [])
-
-  const deleteDocument = useCallback(async (id: string) => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) return
-    await db.files.delete(id)
-    await db.docs.delete(id)
-    const changedItems = latest.current.data.items
-      .filter((i) => i.documentIds.includes(id))
-      .map((i) => ({ ...i, documentIds: i.documentIds.filter((d) => d !== id), updatedAt: new Date().toISOString() }))
-    for (const item of changedItems) {
-      await db.items.put({ id: item.id, profileId: profile.id, enc: await encryptJson(key, item) })
-    }
-    setData((prev) => ({
-      ...prev,
-      docs: prev.docs.filter((d) => d.id !== id),
-      items: prev.items.map((i) => changedItems.find((c) => c.id === i.id) ?? i),
-    }))
-  }, [])
-
-  const getDocumentBytes = useCallback(async (id: string): Promise<ArrayBuffer> => {
-    const key = latest.current.vaultKey
-    if (!key) throw new Error('Vault is locked')
-    const row = await db.files.get(id)
-    if (!row) throw new Error('File not found')
-    return decryptBytes(key, row.iv, row.data)
-  }, [])
-
-  // ---------- Alerts, transactions, savings ----------
-  const addSavingInternal = useCallback(async (event: Omit<SavingEvent, 'id' | 'date'>): Promise<SavingEvent> => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) throw new Error('Vault is locked')
-    const full: SavingEvent = { ...event, id: randomId(), date: new Date().toISOString() }
-    await db.savings.put({ id: full.id, profileId: profile.id, enc: await encryptJson(key, full) })
-    setData((prev) => ({ ...prev, savings: [...prev.savings, full] }))
-    return full
-  }, [])
-
-  const importTransactions = useCallback(async (txs: Transaction[]): Promise<{ added: number; alerts: GuardAlert[] }> => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) throw new Error('Vault is locked')
-    // Parsed rows carry a stable id made from their source file and row index.
-    // Deduping on that id skips a repeated import of the same file while still
-    // allowing two identical same-day charges inside one statement.
-    const existingIds = new Set(latest.current.data.transactions.map((t) => t.id))
-    const fresh: Transaction[] = []
-    for (const tx of txs) {
-      const id = tx.id || randomId()
-      if (existingIds.has(id)) continue
-      existingIds.add(id)
-      fresh.push({ ...tx, id })
-    }
-    if (!fresh.length) return { added: 0, alerts: [] }
-    for (const tx of fresh) {
-      await db.txs.put({ id: tx.id, profileId: profile.id, enc: await encryptJson(key, tx) })
-    }
-    const allTxs = [...latest.current.data.transactions, ...fresh]
-    const freshAlerts = detectAlerts(allTxs, latest.current.data.alerts, new Set(fresh.map((t) => t.id)))
-    for (const alert of freshAlerts) {
-      await db.alerts.put({ id: alert.id, profileId: profile.id, enc: await encryptJson(key, alert) })
-    }
-    setData((prev) => ({
-      ...prev,
-      transactions: [...prev.transactions, ...fresh],
-      alerts: [...prev.alerts, ...freshAlerts],
-    }))
-    return { added: fresh.length, alerts: freshAlerts }
-  }, [])
-
-  const resolveAlert = useCallback(async (id: string, savedAmount: number) => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) return
-    const alert = latest.current.data.alerts.find((a) => a.id === id)
-    if (!alert) return
-    const updated: GuardAlert = { ...alert, status: 'resolved', savedAmount }
-    await db.alerts.put({ id, profileId: profile.id, enc: await encryptJson(key, updated) })
-    setData((prev) => ({ ...prev, alerts: prev.alerts.map((a) => (a.id === id ? updated : a)) }))
-    if (savedAmount > 0) {
-      await addSavingInternal({ amount: savedAmount, kind: 'duplicate', label: `Saved on ${alert.merchant}`, eWaste: 0 })
-    }
-  }, [addSavingInternal])
-
-  const ignoreAlert = useCallback(async (id: string) => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) return
-    const alert = latest.current.data.alerts.find((a) => a.id === id)
-    if (!alert) return
-    const updated: GuardAlert = { ...alert, status: 'ignored' }
-    await db.alerts.put({ id, profileId: profile.id, enc: await encryptJson(key, updated) })
-    setData((prev) => ({ ...prev, alerts: prev.alerts.map((a) => (a.id === id ? updated : a)) }))
-  }, [])
-
-  const addSaving = useCallback(
-    async (event: Omit<SavingEvent, 'id' | 'date'>) => {
-      await addSavingInternal(event)
-    },
-    [addSavingInternal],
-  )
-
-  const saveAISettings = useCallback(async (ai: AISettings) => {
-    const profile = latest.current.activeProfile
-    const key = latest.current.vaultKey
-    if (!profile || !key) return
-    await db.secrets.put({ profileId: profile.id, enc: await encryptJson(key, { ai }) })
-    setData((prev) => ({ ...prev, ai }))
-  }, [])
-
-  // ---------- Backups ----------
-  const buildSnapshotPayload = useCallback(async (profile: ProfileRow, key: CryptoKey, current: ProfileData): Promise<SnapshotPayload> => {
-    const files: SnapshotPayload['files'] = []
-    for (const doc of current.docs) {
-      const file = await db.files.get(doc.id)
-      if (file) files.push({ id: doc.id, iv: file.iv, dataB64: bufToB64(file.data) })
-    }
-    return {
-      version: 1,
-      takenAt: new Date().toISOString(),
-      data: current,
-      files,
-      appearance: profile.appearance,
-      language: profile.language,
-      installedPacks: profile.installedPacks,
-    }
-  }, [])
-
-  const runAutoBackup = useCallback(
-    async (force = false): Promise<SnapshotRow | null> => {
-      const profile = latest.current.activeProfile
-      const key = latest.current.vaultKey
-      if (!profile || !key || !latest.current.unlocked) return null
-      const freq = profile.autoBackup.frequency
-      if (!force) {
-        if (freq === 'never') return null
-        const last = profile.autoBackup.lastBackupAt
-        if (last) {
-          const interval = freq === '24h' ? 86400000 : freq === 'weekly' ? 7 * 86400000 : 30 * 86400000
-          if (Date.now() - new Date(last).getTime() < interval) return null
-        }
-      }
-      const payload = await buildSnapshotPayload(profile, key, latest.current.data)
-      const enc = await encryptJson(key, payload)
-      const row: SnapshotRow = {
-        id: randomId(),
-        profileId: profile.id,
-        createdAt: new Date().toISOString(),
-        size: new Blob([enc]).size,
-        enc,
-      }
-      await db.snapshots.put(row)
-      // Strict 2-snapshot retention: delete anything older than the latest two
-      const all = await db.snapshots.where('profileId').equals(profile.id).sortBy('createdAt')
-      for (const old of all.slice(0, Math.max(0, all.length - 2))) {
-        await db.snapshots.delete(old.id)
-      }
-      await patchProfile(profile.id, { autoBackup: { ...profile.autoBackup, lastBackupAt: row.createdAt } })
-      await refreshSnapshots(profile.id)
-      return row
-    },
-    [buildSnapshotPayload, patchProfile, refreshSnapshots],
-  )
-
-  const applySnapshotPayload = useCallback(
-    async (snapshot: SnapshotPayload): Promise<boolean> => {
-      const profile = latest.current.activeProfile
-      const key = latest.current.vaultKey
-      if (!profile || !key) return false
-      const nextData: ProfileData = {
-        items: snapshot.data.items ?? [],
-        docs: snapshot.data.docs ?? [],
-        transactions: snapshot.data.transactions ?? [],
-        alerts: snapshot.data.alerts ?? [],
-        savings: snapshot.data.savings ?? [],
-        ai: { ...DEFAULT_AI, ...(snapshot.data.ai ?? {}) },
-      }
-      await writeAllTables(profile.id, key, nextData)
-      await db.files.where('profileId').equals(profile.id).delete()
-      for (const f of snapshot.files ?? []) {
-        await db.files.put({ id: f.id, profileId: profile.id, iv: f.iv, data: b64ToBytes(f.dataB64).buffer as ArrayBuffer })
-      }
-      const packs = uniquePacks([...(snapshot.installedPacks ?? []), ...(snapshot.language && snapshot.language !== 'en' ? [snapshot.language] : [])])
-      await patchProfile(profile.id, {
-        appearance: { ...DEFAULT_APPEARANCE, ...snapshot.appearance },
-        language: snapshot.language ?? 'en',
-        installedPacks: packs,
-      })
-      setData(nextData)
-      return true
-    },
-    [patchProfile],
-  )
-
-  const restoreSnapshot = useCallback(
-    async (id: string): Promise<boolean> => {
-      const key = latest.current.vaultKey
-      if (!key) return false
-      const row = await db.snapshots.get(id)
-      if (!row) return false
-      try {
-        const payload = await decryptJson<SnapshotPayload>(key, row.enc)
-        return await applySnapshotPayload(payload)
-      } catch (err) {
-        console.error('[v0] Snapshot restore failed', err)
-        return false
-      }
-    },
-    [applySnapshotPayload],
-  )
-
-  const clearSnapshots = useCallback(async () => {
-    const profile = latest.current.activeProfile
-    if (!profile) return
-    await db.snapshots.where('profileId').equals(profile.id).delete()
-    setSnapshots([])
-  }, [])
-
-  const buildBackupPayload = useCallback(async (profile: ProfileRow, key: CryptoKey, current: ProfileData): Promise<BackupPayload> => {
-    const files: BackupPayload['files'] = []
-    for (const doc of current.docs) {
-      const file = await db.files.get(doc.id)
-      if (!file) continue
-      try {
-        const plain = await decryptBytes(key, file.iv, file.data)
-        files.push({ id: doc.id, bytesB64: bufToB64(plain) })
-      } catch {
-        console.warn('[v0] Skipping unreadable file while exporting', doc.id)
-      }
-    }
-    return {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      profile: {
-        name: profile.name,
-        avatarColor: profile.avatarColor,
-        avatarPreset: profile.avatarPreset,
-        avatarImage: profile.avatarImage,
-        appearance: profile.appearance,
-        language: profile.language,
-        installedPacks: profile.installedPacks,
-        autoLockMinutes: profile.autoLockMinutes,
-        autoBackupFrequency: profile.autoBackup.frequency,
-      },
-      data: current,
-      files,
-    }
-  }, [])
-
-  const createManualBackup = useCallback(
-    async (passphrase: string): Promise<string> => {
-      const profile = latest.current.activeProfile
-      const key = latest.current.vaultKey
-      if (!profile || !key) throw new Error('Vault is locked')
-      const payload = await buildBackupPayload(profile, key, latest.current.data)
-      return encryptBackupArchive(passphrase, payload)
-    },
-    [buildBackupPayload],
-  )
-
-  const restoreBackupFromArchive = useCallback(
-    async (archiveText: string, passphrase: string, newPin: string, pinLength: 4 | 6): Promise<{ ok: boolean; error?: 'wrong' | 'failed' }> => {
-      let payload: BackupPayload
-      try {
-        payload = await decryptBackupArchive<BackupPayload>(passphrase, archiveText)
-      } catch {
-        return { ok: false, error: 'wrong' }
-      }
-      try {
-        if (!payload || payload.version !== 1 || !payload.data || !payload.profile) return { ok: false, error: 'failed' }
-        const existingNames = (await db.profiles.toArray()).map((p) => p.name.toLowerCase())
-        const baseName = (payload.profile.name || 'Restored').trim()
-        let name = baseName
-        if (existingNames.includes(name.toLowerCase())) name = `${baseName} restored`
-        let suffix = 2
-        while (existingNames.includes(name.toLowerCase())) {
-          name = `${baseName} restored ${suffix}`
-          suffix += 1
-        }
-        const language = payload.profile.language ?? 'en'
-        const packs = uniquePacks([...(payload.profile.installedPacks ?? []), ...(language !== 'en' ? [language] : [])])
-        const { row, key } = await createProfileInternal({
-          name,
-          pin: newPin,
-          pinLength,
-          avatarColor: payload.profile.avatarColor || AVATAR_COLORS[0],
-          avatarPreset: payload.profile.avatarPreset,
-          avatarImage: payload.profile.avatarImage,
-          language,
-          appearance: { ...DEFAULT_APPEARANCE, ...payload.profile.appearance },
-          installedPacks: packs,
-          autoLockMinutes: payload.profile.autoLockMinutes ?? AUTO_LOCK_DEFAULT_MINUTES,
-          autoBackupFrequency: payload.profile.autoBackupFrequency ?? 'weekly',
-        })
-        const restored = remapRestoredPayload(payload)
-        const nextData: ProfileData = {
-          items: restored.data.items ?? [],
-          docs: restored.data.docs ?? [],
-          transactions: restored.data.transactions ?? [],
-          alerts: restored.data.alerts ?? [],
-          savings: restored.data.savings ?? [],
-          ai: { ...DEFAULT_AI, ...(restored.data.ai ?? {}) },
-        }
-        await writeAllTables(row.id, key, nextData)
-        for (const f of restored.files ?? []) {
-          const bytes = b64ToBytes(f.bytesB64)
-          const enc = await encryptBytes(key, bytes)
-          await db.files.put({ id: f.id, profileId: row.id, iv: enc.iv, data: enc.data })
-        }
-        await finishUnlock(row, key)
-        return { ok: true }
-      } catch (err) {
-        console.error('[v0] Backup restore failed', err)
-        return { ok: false, error: 'failed' }
-      }
-    },
-    [createProfileInternal, finishUnlock],
-  )
-
-  const exportSnapshotAsBackup = useCallback(
-    async (id: string, passphrase: string): Promise<string | null> => {
-      const profile = latest.current.activeProfile
-      const key = latest.current.vaultKey
-      if (!profile || !key) return null
-      const row = await db.snapshots.get(id)
-      if (!row) return null
-      try {
-        const snapshot = await decryptJson<SnapshotPayload>(key, row.enc)
-        const files: BackupPayload['files'] = []
-        for (const f of snapshot.files ?? []) {
-          try {
-            const plain = await decryptBytes(key, f.iv, b64ToBytes(f.dataB64))
-            files.push({ id: f.id, bytesB64: bufToB64(plain) })
-          } catch {
-            // skip unreadable file
-          }
-        }
-        const payload: BackupPayload = {
-          version: 1,
-          exportedAt: new Date().toISOString(),
-          profile: {
-            name: profile.name,
-            avatarColor: profile.avatarColor,
-            avatarPreset: profile.avatarPreset,
-            avatarImage: profile.avatarImage,
-            appearance: snapshot.appearance,
-            language: snapshot.language,
-            installedPacks: snapshot.installedPacks,
-            autoLockMinutes: profile.autoLockMinutes,
-            autoBackupFrequency: profile.autoBackup.frequency,
-          },
-          data: snapshot.data,
-          files,
-        }
-        return encryptBackupArchive(passphrase, payload)
-      } catch (err) {
-        console.error('[v0] Snapshot export failed', err)
-        return null
-      }
-    },
-    [],
-  )
-
-  const setAutoBackupFrequency = useCallback(
-    async (frequency: BackupFrequency) => {
-      if (!activeProfile) return
-      await patchProfile(activeProfile.id, { autoBackup: { ...activeProfile.autoBackup, frequency } })
-      notifySettingChanged()
-      scheduleNativeBackgroundBackup(frequency)
-      if (frequency !== 'never') {
-        setTimeout(() => {
-          if (autoBackupBusy.current) return
-          autoBackupBusy.current = true
-          runAutoBackup(false)
-            .catch(() => null)
-            .finally(() => {
-              autoBackupBusy.current = false
-            })
-        }, 100)
-      }
-    },
-    [activeProfile, patchProfile, runAutoBackup, notifySettingChanged],
-  )
-
-  // Foreground auto-backup scheduler: checks on unlock and every five minutes
-  useEffect(() => {
-    if (!unlocked) return
-    let disposed = false
-    const tick = async () => {
-      if (disposed || autoBackupBusy.current) return
-      autoBackupBusy.current = true
-      try {
-        await runAutoBackup(false)
-      } catch (err) {
-        console.warn('[v0] Auto backup check failed', err)
-      } finally {
-        autoBackupBusy.current = false
-      }
-    }
-    const start = setTimeout(tick, 1600)
-    const interval = setInterval(tick, 5 * 60 * 1000)
-    return () => {
-      disposed = true
-      clearTimeout(start)
-      clearInterval(interval)
-    }
-  }, [unlocked, activeProfileId, runAutoBackup])
-
-  // Reminders: browser notifications plus native scheduling
-  useEffect(() => {
-    if (!unlocked) return
-    const fired = fireBrowserReminders(data.items, language)
-    if (fired.length) {
-      const key = vaultKey
-      const profile = activeProfile
-      if (!key || !profile) return
-      ;(async () => {
-        const updatedItems: Item[] = []
-        for (const item of data.items) {
-          if (!item.id || !fired.includes(item.id)) continue
-          const next: Item = { ...item, reminderFiredFor: item.expiryDate, updatedAt: new Date().toISOString() }
-          updatedItems.push(next)
-          await db.items.put({ id: next.id, profileId: profile.id, enc: await encryptJson(key, next) })
-        }
-        if (updatedItems.length) {
-          setData((prev) => ({
-            ...prev,
-            items: prev.items.map((i) => updatedItems.find((u) => u.id === i.id) ?? i),
-          }))
-        }
-      })().catch((err) => console.warn('[v0] Reminder update failed', err))
-    }
-    scheduleNativeReminders(data.items, language).catch(() => undefined)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unlocked, activeProfileId, data.items.length, language])
-
-  // Shared content from Android share intents
-  useEffect(() => {
-    let remove: (() => void) | undefined
-    ;(async () => {
-      try {
-        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-          navigator.serviceWorker.addEventListener('message', () => undefined)
-        }
-        remove = () => undefined
-      } catch {
-        remove = () => undefined
-      }
-    })()
-    return () => remove?.()
-  }, [])
-
-  const value: AppContextValue = {
-    ready,
-    profiles,
-    selectedProfile,
-    activeProfile,
-    unlocked,
-    vaultKey,
-    data,
-    snapshots,
-    appearance,
-    isDark,
-    language,
-    t,
-    toasts,
-    toast,
-    selectProfile,
-    createProfile,
-    unlock,
-    biometricAvailable,
-    unlockWithBiometric,
-    lock,
-    deleteActiveProfile,
-    updateProfile,
-    updateAppearance,
-    setLanguage,
-    installPack,
-    removePack,
-    changePin,
-    enableBiometric,
-    disableBiometric,
-    requestReminderPermission,
-    saveItem,
-    deleteItem,
-    addDocument,
-    updateDocument,
-    deleteDocument,
-    getDocumentBytes,
-    importTransactions,
-    resolveAlert,
-    ignoreAlert,
-    addSaving,
-    saveAISettings,
-    createManualBackup,
-    restoreBackupFromArchive,
-    setAutoBackupFrequency,
-    runAutoBackup,
-    restoreSnapshot,
-    exportSnapshotAsBackup,
-    clearSnapshots,
-  }
-
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
-}
-
-export function readSharedLaunch(): { text: string; title?: string } | null {
-  return readShareParams()
-}
