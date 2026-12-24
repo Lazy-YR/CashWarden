@@ -5,7 +5,16 @@ import { translate } from './i18n'
 import { isNativePlatform } from './capacitorBridge'
 
 interface LocalNotificationsPlugin {
+  checkPermissions(): Promise<{ display: string }>
   requestPermissions(): Promise<{ display: string }>
+  createChannel(channel: {
+    id: string
+    name: string
+    description?: string
+    importance: number
+    visibility?: number
+    vibration?: boolean
+  }): Promise<void>
   cancel(options: { notifications: Array<{ id: number }> }): Promise<void>
   getPending(): Promise<{ notifications: Array<{ id: number }> }>
   schedule(options: {
@@ -13,25 +22,97 @@ interface LocalNotificationsPlugin {
       id: number
       title: string
       body: string
+      channelId?: string
       schedule: { at: Date; allowWhileIdle?: boolean }
-      smallIcon?: string
       iconColor?: string
     }>
   }): Promise<void>
 }
 
 const LocalNotifications = registerPlugin<LocalNotificationsPlugin>('LocalNotifications')
+const CHANNEL_ID = 'cashwarden-reminders'
+
+let cachedNativePermission: NotificationPermission = 'default'
+let nativeChannelReady = false
+
+function mapNativeDisplay(display?: string): NotificationPermission {
+  if (display === 'granted') return 'granted'
+  if (display === 'denied') return 'denied'
+  return 'default'
+}
+
+// Keep the cached native permission in sync on app start
+if (isNativePlatform()) {
+  LocalNotifications.checkPermissions()
+    .then((res) => {
+      cachedNativePermission = mapNativeDisplay(res?.display)
+    })
+    .catch(() => {
+      // ignore if plugin is unavailable
+    })
+}
+
+async function ensureNativeChannel(): Promise<void> {
+  if (!isNativePlatform() || nativeChannelReady) return
+  try {
+    await LocalNotifications.createChannel({
+      id: CHANNEL_ID,
+      name: 'Deadline Reminders',
+      description: 'Offline alerts for warranties, renewals, bills, and return windows',
+      importance: 4,
+      visibility: 1,
+      vibration: true,
+    })
+    nativeChannelReady = true
+  } catch {
+    // older Android versions do not require channels
+  }
+}
 
 export function notificationsSupported(): boolean {
+  if (isNativePlatform()) return true
   return typeof window !== 'undefined' && 'Notification' in window
 }
 
 export function notificationPermission(): NotificationPermission | 'unsupported' {
+  if (isNativePlatform()) return cachedNativePermission
   if (!notificationsSupported()) return 'unsupported'
   return Notification.permission
 }
 
 export async function requestNotificationPermission(): Promise<boolean> {
+  if (isNativePlatform()) {
+    try {
+      const current = await LocalNotifications.checkPermissions()
+      let display = current?.display
+      if (display !== 'granted') {
+        const requested = await LocalNotifications.requestPermissions()
+        display = requested?.display
+      }
+      cachedNativePermission = mapNativeDisplay(display)
+      if (cachedNativePermission === 'granted') {
+        await ensureNativeChannel()
+        // Send an immediate confirmation alert so the user knows Android notifications are active
+        await LocalNotifications.schedule({
+          notifications: [
+            {
+              id: 990001,
+              title: 'CashWarden Alerts Active',
+              body: 'Offline deadline reminders are now enabled on this device.',
+              channelId: CHANNEL_ID,
+              schedule: { at: new Date(Date.now() + 1000), allowWhileIdle: true },
+              iconColor: '#C8A24A',
+            },
+          ],
+        })
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
+  }
+
   if (!notificationsSupported()) return false
   try {
     if (Notification.permission === 'granted') return true
@@ -87,6 +168,7 @@ export function activeReminders(items: Item[]): Item[] {
  * Returns the item ids that were shown so the caller can store reminderFiredFor.
  */
 export function fireBrowserReminders(items: Item[], lang: LanguageCode): string[] {
+  if (isNativePlatform()) return []
   if (!notificationsSupported() || Notification.permission !== 'granted') return []
   const fired: string[] = []
   for (const item of items) {
@@ -120,35 +202,53 @@ function numericId(text: string): number {
 export async function scheduleNativeReminders(items: Item[], lang: LanguageCode): Promise<void> {
   if (!isNativePlatform()) return
   try {
-    const perm = await LocalNotifications.requestPermissions()
-    if (perm.display !== 'granted') return
+    const perm = await LocalNotifications.checkPermissions()
+    cachedNativePermission = mapNativeDisplay(perm?.display)
+    if (cachedNativePermission !== 'granted') return
+
+    await ensureNativeChannel()
+
     const pending = await LocalNotifications.getPending()
     if (pending.notifications?.length) {
       await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) })
     }
+
     const now = Date.now()
     const notifications: Parameters<LocalNotificationsPlugin['schedule']>[0]['notifications'] = []
+
     for (const item of items) {
       if (item.status !== 'active' || !item.expiryDate) continue
       const expiry = parseISODate(item.expiryDate)
       if (!expiry) continue
-      expiry.setDate(expiry.getDate() - itemLeadDays(item))
-      expiry.setHours(9, 0, 0, 0)
-      if (expiry.getTime() <= now) continue
+
+      // First try scheduling at 9:00 AM on (expiryDate - leadDays)
+      const triggerDate = new Date(expiry.getTime())
+      triggerDate.setDate(triggerDate.getDate() - itemLeadDays(item))
+      triggerDate.setHours(9, 0, 0, 0)
+
+      // If the lead date already passed, fall back to 9:00 AM on the expiry date itself
+      if (triggerDate.getTime() <= now) {
+        triggerDate.setTime(expiry.getTime())
+        triggerDate.setHours(9, 0, 0, 0)
+      }
+
+      if (triggerDate.getTime() <= now) continue
       const body = reminderBody(item, lang)
       if (!body) continue
+
       notifications.push({
         id: numericId(item.id),
         title: translate(lang, 'notif_title'),
         body,
-        schedule: { at: expiry, allowWhileIdle: true },
-        smallIcon: 'ic_stat_icon_config_sample',
+        channelId: CHANNEL_ID,
+        schedule: { at: triggerDate, allowWhileIdle: true },
         iconColor: '#C8A24A',
       })
     }
+
     if (notifications.length) await LocalNotifications.schedule({ notifications })
   } catch {
-    // Native plugin not installed in this build, browser reminders still work
+    // Native plugin not installed in this build
   }
 }
 
