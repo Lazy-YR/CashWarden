@@ -13,16 +13,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
-    allowedHosts: [
-      'sb-6vve4ru878r9.vercel.run',
-      'cashwarden-app-build-spec-b632956a48e1a625.v0.build',
-    ],
   },
   worker: {
     format: 'es',
   },
   build: {
     target: 'es2020',
-    chunkSizeWarningLimit: 1500,
+    chunkSizeWarningLimit: 5000,
   },
 })
