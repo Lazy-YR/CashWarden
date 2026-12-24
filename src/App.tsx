@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MotionConfig, motion } from 'framer-motion'
 import { RefreshCw } from 'lucide-react'
 import { AppProvider, useApp } from '@/state/AppContext'
-import { clearSharedParams, onNativeShareIntent, readSharedText } from '@/lib/capacitorBridge'
+import {
+  clearSharedParams,
+  minimizeNativeApp,
+  onNativeBackButton,
+  onNativeShareIntent,
+  readSharedText,
+} from '@/lib/capacitorBridge'
 import { LockScreen, OnboardingScreen } from '@/screens/AuthScreens'
 import { AddFlow, AddSheet, type AddMode } from '@/screens/AddFlow'
 import { DocumentViewer } from '@/screens/DocumentViewer'
@@ -52,9 +58,48 @@ function AppShell() {
   const [addSheetOpen, setAddSheetOpen] = useState(false)
   const [pendingShare, setPendingShare] = useState<string | null>(null)
   const lastProfileId = useRef<string | null>(null)
+  const navStateRef = useRef({ unlocked, addSheetOpen, overlaysCount: overlays.length, tab })
+  navStateRef.current = { unlocked, addSheetOpen, overlaysCount: overlays.length, tab }
 
   const push = (overlay: Overlay) => setOverlays((prev) => [...prev, overlay])
   const pop = () => setOverlays((prev) => prev.slice(0, -1))
+
+  // Handle Android swipe-back gesture and hardware back button
+  useEffect(() => {
+    let remove: () => void = () => undefined
+    let alive = true
+    ;(async () => {
+      const off = await onNativeBackButton(() => {
+        const state = navStateRef.current
+        if (!state.unlocked) {
+          void minimizeNativeApp()
+          return
+        }
+        if (state.addSheetOpen) {
+          setAddSheetOpen(false)
+          return
+        }
+        if (state.overlaysCount > 0) {
+          setOverlays((prev) => prev.slice(0, -1))
+          return
+        }
+        if (state.tab !== 'home') {
+          setTab('home')
+          return
+        }
+        void minimizeNativeApp()
+      })
+      if (alive) {
+        remove = off
+      } else {
+        off()
+      }
+    })()
+    return () => {
+      alive = false
+      remove()
+    }
+  }, [])
 
   // Reset navigation whenever the unlocked profile changes or the app locks
   useEffect(() => {
