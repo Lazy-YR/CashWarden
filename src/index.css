@@ -1,0 +1,267 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&family=Noto+Sans+Gurmukhi:wght@400;500;600;700&family=Noto+Sans+Oriya:wght@400;500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Noto+Sans+Ol+Chiki:wght@400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-sheet: var(--sheet);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-highlight: var(--highlight);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-overlay: var(--overlay);
+  --color-plate: var(--plate);
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Tamil', 'Noto Sans Kannada', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Malayalam', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Sans Arabic', 'Noto Sans Ol Chiki', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f7f6f2;
+  --card: #ffffff;
+  --sheet: #ffffff;
+  --border: #e6e3dc;
+  --fg: #171918;
+  --fg-soft: #3e4440;
+  --muted: #5e6460;
+  --overlay: rgba(23, 25, 24, 0.48);
+  --plate: #ffffff;
+  --danger: #b3261e;
+  --danger-soft: #fbeae8;
+  --success: #1e7a46;
+  --success-soft: #e7f4ec;
+  --warn: #8f5b08;
+  --warn-soft: #fbf1df;
+  --outside: #e8e4db;
+  --rupee-green: #169852;
+  --shadow-card: 0 1px 2px rgba(23, 25, 24, 0.04), 0 10px 26px -16px rgba(23, 25, 24, 0.18);
+  --shadow-pill: 0 14px 34px -10px rgba(23, 25, 24, 0.28), 0 2px 8px rgba(23, 25, 24, 0.08);
+  --shadow-sheet: 0 -18px 50px -20px rgba(23, 25, 24, 0.35);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111412;
+  --card: #1a1f1c;
+  --sheet: #1a1f1c;
+  --border: #29312c;
+  --fg: #f4f5f3;
+  --fg-soft: #d6dbd8;
+  --muted: #9aa59e;
+  --overlay: rgba(0, 0, 0, 0.62);
+  --plate: #ffffff;
+  --danger: #f28b82;
+  --danger-soft: #3a211f;
+  --success: #7cd3a0;
+  --success-soft: #173024;
+  --warn: #e9b35b;
+  --warn-soft: #33270f;
+  --outside: #070908;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -16px rgba(0, 0, 0, 0.7);
+  --shadow-pill: 0 16px 36px -10px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-sheet: 0 -18px 50px -20px rgba(0, 0, 0, 0.7);
+}
+
+[data-accent='forest'] {
+  --accent: #14452f;
+  --accent-ink: #f6f3ea;
+  --highlight: #c8a24a;
+}
+[data-accent='terracotta'] {
+  --accent: #a84a24;
+  --accent-ink: #fff6f0;
+  --highlight: #d9975b;
+}
+[data-accent='indigo'] {
+  --accent: #2b3f6b;
+  --accent-ink: #f4f6fb;
+  --highlight: #c9a35a;
+}
+[data-accent='marigold'] {
+  --accent: #a06407;
+  --accent-ink: #fff8ea;
+  --highlight: #e3b341;
+}
+[data-accent='slate'] {
+  --accent: #3b403d;
+  --accent-ink: #f7f7f4;
+  --highlight: #b9b4a6;
+}
+
+[data-theme='light'] {
+  --accent-text: var(--accent);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+[data-theme='dark'] {
+  --accent-text: color-mix(in srgb, var(--accent) 52%, #ffffff);
+  --accent-soft: color-mix(in srgb, var(--accent) 26%, var(--card));
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--outside);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior: none;
+  }
+  button {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  * {
+    scrollbar-width: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+
+.app-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 430px;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  isolation: isolate;
+}
+
+@media (min-width: 600px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .app-frame {
+    height: min(900px, calc(100dvh - 40px));
+    border-radius: 46px;
+    border: 1px solid color-mix(in srgb, var(--fg) 10%, var(--border));
+    box-shadow:
+      0 0 0 10px color-mix(in srgb, var(--fg) 7%, transparent),
+      0 40px 90px -36px rgba(0, 0, 0, 0.55);
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.screen-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.no-tap-highlight {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes cw-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(8px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(5px);
+  }
+}
+.animate-shake {
+  animation: cw-shake 0.4s ease;
+}
+
+@keyframes cw-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.animate-cw-spin {
+  animation: cw-spin 0.9s linear infinite;
+}
+
+@keyframes cw-pop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.animate-cw-pop {
+  animation: cw-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+input[type='range'] {
+  accent-color: var(--accent);
+}
