@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CashWarden | Offline-First Consumer Protection Vault for Android</title>
+  <meta name="description" content="Scan bills and warranties, catch fine-print red flags, spot duplicate charges, and build warranty claim kits offline on Android." />
+  <meta name="theme-color" content="#14452F" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #F8F6F0;
+      --surface: #FFFFFF;
+      --surface-alt: #F1EDE4;
+      --fg: #151B18;
+      --fg-soft: #3E4A43;
+      --muted: #66736B;
+      --border: #E2DDD2;
+      --border-strong: #CEC7B8;
+      --accent: #14452F;
+      --accent-hover: #0E3322;
+      --rupee-green: #16794B;
+      --accent-tint: #EAF2EE;
+      --warn: #8A5A10;
+      --warn-tint: #F8F0DF;
+      --danger: #A62620;
+      --danger-tint: #FBECEC;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --serif: 'Fraunces', Georgia, serif;
+      --sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    code {
+      font-family: var(--mono);
+      font-size: 0.86em;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      color: var(--fg);
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Typography Wordmark: CashWa₹den */
+    .wordmark {
+      display: inline-flex;
+      align-items: baseline;
+      font-family: var(--sans);
+      font-weight: 800;
+      font-size: 1.38rem;
+      letter-spacing: -0.035em;
+      color: var(--fg);
+      line-height: 1;
+    }
+
+    .wordmark .rupee {
+      color: var(--rupee-green);
+      font-weight: 800;
+      font-size: 1.04em;
+      margin: 0 0.01em;
+    }
+
+    /* Top Banner: Strictly Wordmark + GitHub Button + Download APK Button */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(248, 246, 240, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      font-family: var(--sans);
+      font-weight: 700;
+      border-radius: 10px;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .btn-sm {
+      padding: 9px 15px;
+      font-size: 0.85rem;
+    }
+
+    .btn-lg {
+      padding: 13px 22px;
+      font-size: 0.95rem;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--fg);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--fg);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 76px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 56px;
+      align-items: center;
+    }
+
+    .kicker {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    .hero h1 {
+      font-family: var(--serif);
+      font-size: clamp(2.25rem, 4.5vw, 3.4rem);
+      font-weight: 600;
+      line-height: 1.09;
+      letter-spacing: -0.025em;
+      color: var(--fg);
+    }
+
+    .hero-copy {
+      margin-top: 20px;
+      font-size: 1.04rem;
+      color: var(--fg-soft);
+      max-width: 540px;
+    }
+
+    .hero-actions {
+      margin-top: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .release-meta {
+      margin-top: 14px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .hero-facts {
+      margin-top: 34px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .fact strong {
+      display: block;
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+    }
+
+    .fact span {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    /* Real App Screenshot Frame (home.png) */
+    .device-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .device-shell {
+      width: min(312px, 100%);
+      background: #141A17;
+      padding: 11px;
+      border-radius: 36px;
+      box-shadow: 0 24px 54px rgba(21, 27, 24, 0.16), 0 2px 8px rgba(21, 27, 24, 0.08);
+      border: 1px solid #2A332E;
+    }
+
+    .device-screen {
+      background: #0F1412;
+      border-radius: 26px;
+      overflow: hidden;
+      min-height: 520px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .device-screen img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 26px;
+    }
+
+    .device-fallback {
+      display: none;
+      padding: 28px 20px;
+      text-align: center;
+      color: #D7DED9;
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .device-caption {
+      margin-top: 12px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Sections */
+    .section {
+      padding: 76px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-alt {
+      background: var(--surface);
+    }
+
+    .section-header {
+      max-width: 640px;
+      margin-bottom: 40px;
+    }
+
+    .section-header h2 {
+      font-family: var(--serif);
+      font-size: clamp(1.7rem, 3vw, 2.35rem);
+      font-weight: 600;
+      line-height: 1.16;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+    }
+
+    .section-header p {
+      margin-top: 10px;
+      font-size: 0.98rem;
+      color: var(--fg-soft);
+    }
+
+    /* Editorial Numbered Feature Grid */
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-top: 1px solid var(--border);
+      border-left: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .spec-item {
+      padding: 28px 26px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .spec-num {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--rupee-green);
+    }
+
+    .spec-item h3 {
+      font-size: 1.04rem;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+    }
+
+    .spec-item p {
+      font-size: 0.9rem;
+      color: var(--fg-soft);
+      line-height: 1.62;
+    }
+
+    /* 2-Tier Architecture */
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .tier-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tier-box.primary {
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+
+    .tier-label {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .tier-label.optional {
+      color: var(--warn);
+    }
+
+    .tier-box h3 {
+      font-family: var(--serif);
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .tier-box > p {
+      margin-top: 8px;
+      font-size: 0.92rem;
+      color: var(--fg-soft);
+    }
+
+    .plain-list {
+      list-style: none;
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .plain-list li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 0.9rem;
+      color: var(--fg-soft);
+    }
+
+    .plain-list li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0.62em;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--rupee-green);
+    }
+
+    .eng-note {
+      margin-top: 24px;
+      padding: 20px 24px;
+      border-radius: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--fg-soft);
+    }
+
+    .eng-note strong {
+      color: var(--fg);
+      font-weight: 700;
+    }
+
+    /* Coverage: Categories + Red Flags */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+    }
+
+    .list-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+    }
+
+    .list-panel h3 {
+      font-size: 1.12rem;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    .list-panel > p {
+      margin-top: 6px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    .tag-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+    }
+
+    .pill-high {
+      background: var(--danger-tint);
+      border-color: rgba(166, 38, 32, 0.22);
+      color: var(--danger);
+    }
+
+    .pill-watch {
+      background: var(--warn-tint);
+      border-color: rgba(138, 90, 16, 0.22);
+      color: var(--warn);
+    }
+
+    /* Privacy & Languages */
+    .four-col {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .detail-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .detail-card h4 {
+      font-size: 0.94rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: var(--fg);
+    }
+
+    .detail-card p {
+      font-size: 0.85rem;
+      color: var(--fg-soft);
+    }
+
+    .lang-strip {
+      margin-top: 24px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .lang-strip h4 {
+      font-size: 1rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .lang-strip > p {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* Install Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+
+    .step-index {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    .step h3 {
+      font-size: 1.02rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .step p {
+      font-size: 0.89rem;
+      color: var(--fg-soft);
+    }
+
+    /* Bottom Action Band */
+    .closing {
+      padding: 68px 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .closing-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 36px;
+      border-radius: 18px;
+      background: var(--accent);
+      color: #F8F6F0;
+    }
+
+    .closing-copy {
+      max-width: 560px;
+    }
+
+    .closing-copy h2 {
+      font-family: var(--serif);
+      font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+      font-weight: 600;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+    }
+
+    .closing-copy p {
+      margin-top: 8px;
+      font-size: 0.94rem;
+      color: rgba(248, 246, 240, 0.84);
+    }
+
+    .closing-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn-on-dark {
+      background: #F8F6F0;
+      color: var(--accent);
+    }
+
+    .btn-on-dark:hover {
+      background: #FFFFFF;
+    }
+
+    .btn-ghost-dark {
+      background: transparent;
+      color: #F8F6F0;
+      border-color: rgba(248, 246, 240, 0.35);
+    }
+
+    .btn-ghost-dark:hover {
+      border-color: #F8F6F0;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Footer */
+    footer {
+      padding: 30px 0 42px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-weight: 600;
+    }
+
+    .footer-links a:hover {
+      color: var(--fg);
+    }
+
+    /* Responsive */
+    @media (max-width: 940px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 40px; }
+      .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tier-grid, .two-col { grid-template-columns: 1fr; }
+      .four-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .steps { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      .container { padding: 0 18px; }
+      .hero { padding: 42px 0 56px; }
+      .section { padding: 56px 0; }
+      .spec-grid, .four-col { grid-template-columns: 1fr; }
+      .hero-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+      .topbar-actions .btn-sm { padding: 8px 12px; font-size: 0.8rem; }
+      .topbar-actions .hide-xs { display: none; }
+      .hero-actions .btn, .closing-actions .btn { width: 100%; }
+      .closing-inner { padding: 26px 22px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Banner: Wordmark + GitHub Button + Download APK Button Only -->
+  <nav class="topbar">
+    <div class="container topbar-inner">
+      <a href="#" class="wordmark" aria-label="CashWarden">CashWa<span class="rupee">₹</span>den</a>
+
+      <div class="topbar-actions">
+        <a href="https://github.com/Lazy-YR/CashWarden" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+          </svg>
+          <span>Open GitHub<span class="hide-xs"> Repo</span></span>
+        </a>
+
+        <a href="https://github.com/Lazy-YR/CashWarden/releases/latest" class="btn btn-primary btn-sm js-apk-link">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Download APK</span>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="container hero-grid">
+      <div>
+        <div class="kicker">Android · Offline-First · Open Source (MIT)</div>
+        <h1>Keep your bills, warranties, and statements locked on your phone.</h1>
+        <p class="hero-copy">
+          CashWarden is an offline-first consumer protection vault built for Indian households. Scan paper receipts, PDFs, UPI screenshots, and bank statements to track expiry dates, flag costly fine print, spot duplicate charges, and draft warranty claims without cloud accounts or servers.
+        </p>
+
+        <div class="hero-actions">
+          <a href="https://github.com/Lazy-YR/CashWarden/releases/latest" class="btn btn-primary btn-lg js-apk-link">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span class="js-apk-label">Download APK</span>
+          </a>
+
+          <a href="https://github.com/Lazy-YR/CashWarden" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+            </svg>
+            Open GitHub Repo
+          </a>
+        </div>
+
+        <p class="release-meta" id="apk-version-meta">Sourced directly from GitHub Releases (Lazy-YR/CashWarden)</p>
+
+        <div class="hero-facts">
+          <div class="fact">
+            <strong>100% Local</strong>
+            <span>Encrypted on-device vault</span>
+          </div>
+          <div class="fact">
+            <strong>17 Languages</strong>
+            <span>English + 16 Indian packs</span>
+          </div>
+          <div class="fact">
+            <strong>Zero OPEX</strong>
+            <span>Works in Airplane Mode</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real App Screenshot (home.png from GitHub repo) -->
+      <div class="device-col">
+        <div class="device-shell">
+          <div class="device-screen">
+            <img
+              id="app-home-img"
+              src="./screenshots/home.png"
+              alt="CashWarden Android home screen showing tracked warranties, savings, and upcoming renewals"
+            />
+            <div class="device-fallback" id="app-home-fallback">
+              Screenshot <code>home.png</code> could not be loaded yet. Place it at <code>docs/screenshots/home.png</code> or the repository root.
+            </div>
+          </div>
+        </div>
+        <p class="device-caption">CashWarden running on Android</p>
+      </div>
+    </div>
+  </header>
+
+  <!-- Core Features -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div class="kicker">Capabilities</div>
+        <h2>What CashWarden does</h2>
+        <p>Every core feature runs locally on the phone, from perspective-corrected scanning to generating warranty claim packets and billing disputes.</p>
+      </div>
+
+      <div class="spec-grid">
+        <article class="spec-item">
+          <span class="spec-num">01</span>
+          <h3>Google ML Kit Document Scanner</h3>
+          <p>Launches Android's native offline document scanner with automatic edge detection, perspective flattening, stain and finger removal, and up to 5 pages per scan. Captures stay inside app storage instead of cluttering the phone gallery.</p>
+        </article>
+
+        <article class="spec-item">
+          <span class="spec-num">02</span>
+          <h3>Crop, Rotate &amp; Local Shadow Removal</h3>
+          <p>Gallery photos open in a 4-corner touch editor with 90-degree rotation and an Enhance Ink filter. Local illumination normalization divides out uneven desk shadows and warm room light for faded thermal and pencil bills without double-JPEG compression.</p>
+        </article>
+
+        <article class="spec-item">
+          <span class="spec-num">03</span>
+          <h3>Indian Invoice, PDF &amp; Statement Parser</h3>
+          <p>Runs native ML Kit OCR for English and Hindi/Marathi Devanagari with automatic script fallback, scans up to 5 pages of image PDFs, reads CSV/XLSX bank statements and UPI screenshots, separates Grand Total from GST, and repairs Indian <code>DD/MM/YYYY</code> dates.</p>
+        </article>
+
+        <article class="spec-item">
+          <span class="spec-num">04</span>
+          <h3>Guard: 12 Fine-Print Red Flags</h3>
+          <p>Checks every scanned receipt, warranty card, and PDF against 12 localized consumer-protection rules (no-return policies, short replacement windows, auto-renewing UPI mandates, physical damage exclusions, and hidden fees) with a prioritized Offline Action Plan.</p>
+        </article>
+
+        <article class="spec-item">
+          <span class="spec-num">05</span>
+          <h3>Duplicate &amp; Bill-Spike Alerts</h3>
+          <p>Analyzes imported bank statements for duplicate debits, repeated same-month charges, and sudden bill spikes against past averages. Open alerts include a one-tap offline dispute letter drafter and track total money saved once resolved.</p>
+        </article>
+
+        <article class="spec-item">
+          <span class="spec-num">06</span>
+          <h3>Instant Warranty Claim Kits</h3>
+          <p>Groups serial, IMEI, or chassis numbers, purchase date, invoice amount, linked bill previews, and brand support contacts in one screen. Describe what failed to draft a claim letter citing the National Consumer Helpline (1915), ready to copy, share, or export as a <code>.txt</code> packet.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Unified 2-Tier Architecture -->
+  <section class="section section-alt">
+    <div class="container">
+      <div class="section-header">
+        <div class="kicker">Architecture</div>
+        <h2>Unified 2-Tier AI &amp; OCR Engine</h2>
+        <p>Fast native on-device processing for everyday bills by default, paired with optional Bring-Your-Own-Key Vision for messy handwritten notes.</p>
+      </div>
+
+      <div class="tier-grid">
+        <div class="tier-box primary">
+          <div class="tier-label">Tier 1 · Always Active · 100% Offline</div>
+          <h3>Built-in On-Device Engine</h3>
+          <p>Requires zero extra downloads and zero internet access. Works identically on budget Android phones and flagships.</p>
+          <ul class="plain-list">
+            <li>Native Google ML Kit Document Scanner and ML Kit OCR (Latin + Devanagari).</li>
+            <li>Local shadow-removal illumination filter and up to 5-page scanned PDF OCR.</li>
+            <li>Deterministic Indian parser across 8 categories with context-aware brand detection.</li>
+            <li>12 localized fine-print red-flag rules, duplicate/spike Guard engine, and Offline Action Plan.</li>
+            <li>Instant offline Warranty Claim Kit and Billing Dispute message drafting.</li>
+          </ul>
+        </div>
+
+        <div class="tier-box">
+          <div class="tier-label optional">Tier 2 · Optional · Bring Your Own Key</div>
+          <h3>Cloud Vision &amp; AI (BYOK)</h3>
+          <p>Strictly opt-in. Connect your own Gemini, OpenAI, Anthropic, or custom OpenAI-compatible key directly from Settings with no intermediary servers.</p>
+          <ul class="plain-list">
+            <li>Direct structured Vision extraction from receipt photos for handwritten <em>kachcha</em> bills.</li>
+            <li>Optional Auto-use Vision toggle when online, with automatic fallback to offline Tier 1 in Airplane Mode.</li>
+            <li>Deep fine-print explanations inside Guard written in your selected Indian language.</li>
+            <li>Supports <code>gemini-2.5-flash</code>, <code>gpt-4.1-mini</code>, <code>claude-sonnet-4-5</code>, and custom endpoints.</li>
+            <li>Your API key stays encrypted locally on-device and can be cleared in one tap.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="eng-note">
+        <strong>Engineering Note:</strong> Earlier prototypes tested quantized local LLMs (WebLLM and Transformers.js) inside Android System WebView on a Samsung Galaxy S23 (Snapdragon 8 Gen 2, 8 GB RAM). Real-device testing showed that WebView WebGPU triggers Qualcomm Adreno driver faults while WebView CPU WASM causes severe memory spikes and UI freezes. Moving to native ML Kit neural OCR, deterministic offline drafting, and optional BYOK Vision removed all crashes while keeping the app zero-OPEX, with native Kotlin MediaPipe/LiteRT LLMs planned for v2.
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 Categories & 12 Red Flags -->
+  <section class="section">
+    <div class="container">
+      <div class="two-col">
+        <div class="list-panel">
+          <h3>8 Supported Categories</h3>
+          <p>Auto-detected during scanning with category-specific reminder lead times and dedicated ID fields.</p>
+          <div class="tag-grid">
+            <span class="pill">Warranties</span>
+            <span class="pill">Subscriptions</span>
+            <span class="pill">Return Windows</span>
+            <span class="pill">Gift Cards</span>
+            <span class="pill">Insurance Policies</span>
+            <span class="pill">Annual Maintenance (AMC)</span>
+            <span class="pill">Medicines</span>
+            <span class="pill">Renewals &amp; Utility Bills</span>
+          </div>
+        </div>
+
+        <div class="list-panel">
+          <h3>12 Fine-Print Red-Flag Rules</h3>
+          <p>Matched locally against every bill, warranty document, and PDF with quoted excerpts.</p>
+          <div class="tag-grid">
+            <span class="pill pill-high">No return or refund</span>
+            <span class="pill pill-high">Automatic renewal / UPI mandate</span>
+            <span class="pill pill-high">Physical or liquid damage void</span>
+            <span class="pill pill-high">Unauthorized repair void</span>
+            <span class="pill pill-watch">Short return window</span>
+            <span class="pill pill-watch">Free trial paid conversion</span>
+            <span class="pill pill-watch">Advance cancellation notice</span>
+            <span class="pill pill-watch">Registration deadline</span>
+            <span class="pill pill-watch">Original box or invoice needed</span>
+            <span class="pill pill-watch">Restocking or handling fees</span>
+            <span class="pill pill-watch">Hidden extra charges</span>
+            <span class="pill pill-watch">Short gift card validity</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Privacy & 17 Languages -->
+  <section class="section section-alt">
+    <div class="container">
+      <div class="section-header">
+        <div class="kicker">Privacy &amp; Localization</div>
+        <h2>Encrypted on-device, built for Indian households</h2>
+        <p>No sign-up, no analytics trackers, and no bank login credentials required. Every family member can maintain a separate locked profile.</p>
+      </div>
+
+      <div class="four-col">
+        <div class="detail-card">
+          <h4>PIN &amp; Biometric Lock</h4>
+          <p>4- or 6-digit PIN with KDF key wrapping, native Android biometric unlock, and configurable auto-lock.</p>
+        </div>
+        <div class="detail-card">
+          <h4>Encrypted Backups</h4>
+          <p>Scheduled local encrypted snapshots (every 24 hours, weekly, or monthly) stored directly on your device.</p>
+        </div>
+        <div class="detail-card">
+          <h4>Multi-Profile Vaults</h4>
+          <p>Separate encrypted profiles for household members with bundled Indian-themed avatar presets.</p>
+        </div>
+        <div class="detail-card">
+          <h4>Accessible Interface</h4>
+          <p>Light, dark, and system themes, 5 accent palettes, 4 text scales, reduced motion, and local expiry reminders.</p>
+        </div>
+      </div>
+
+      <div class="lang-strip">
+        <h4>17 Built-in Languages</h4>
+        <p>Offline UI packs and localized red-flag warnings across English and 16 Indian languages, plus English and Devanagari ML Kit OCR.</p>
+        <div class="tag-grid">
+          <span class="pill">English</span>
+          <span class="pill">हिन्दी (Hindi)</span>
+          <span class="pill">తెలుగు (Telugu)</span>
+          <span class="pill">தமிழ் (Tamil)</span>
+          <span class="pill">मराठी (Marathi)</span>
+          <span class="pill">ಕನ್ನಡ (Kannada)</span>
+          <span class="pill">বাংলা (Bengali)</span>
+          <span class="pill">ગુજરાતી (Gujarati)</span>
+          <span class="pill">മലയാളം (Malayalam)</span>
+          <span class="pill">ਪੰਜਾਬੀ (Punjabi)</span>
+          <span class="pill">ଓଡ଼ିଆ (Odia)</span>
+          <span class="pill">اردو (Urdu)</span>
+          <span class="pill">संस्कृतम् (Sanskrit)</span>
+          <span class="pill">मैथिली (Maithili)</span>
+          <span class="pill">Bhili</span>
+          <span class="pill">Santali</span>
+          <span class="pill">অসমীয়া (Assamese)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Install Steps -->
+  <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div class="kicker">Installation</div>
+        <h2>Install on Android in three steps</h2>
+        <p>APK builds are published directly under GitHub Releases in <code>Lazy-YR/CashWarden</code>.</p>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <span class="step-index">STEP 01</span>
+          <h3>Download the APK</h3>
+          <p>Tap Download APK to fetch the latest Android build straight from GitHub Releases.</p>
+        </div>
+        <div class="step">
+          <span class="step-index">STEP 02</span>
+          <h3>Install on Android</h3>
+          <p>Open the downloaded <code>.apk</code> file and allow installation from your browser or file manager if prompted.</p>
+        </div>
+        <div class="step">
+          <span class="step-index">STEP 03</span>
+          <h3>Create PIN &amp; Scan</h3>
+          <p>Set a local PIN (and optional biometric unlock), pick your language, and scan your first bill offline.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Closing Action Strip -->
+  <section class="closing">
+    <div class="container">
+      <div class="closing-inner">
+        <div class="closing-copy">
+          <h2>Ready to try CashWarden on Android?</h2>
+          <p>Download the latest APK directly from GitHub Releases or inspect the full React, TypeScript, and Capacitor 9 source code.</p>
+        </div>
+        <div class="closing-actions">
+          <a href="https://github.com/Lazy-YR/CashWarden/releases/latest" class="btn btn-on-dark btn-lg js-apk-link">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span class="js-apk-label">Download APK</span>
+          </a>
+          <a href="https://github.com/Lazy-YR/CashWarden" target="_blank" rel="noopener noreferrer" class="btn btn-ghost-dark btn-lg">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
+            </svg>
+            Open GitHub Repo
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container footer-inner">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;">
+        <span class="wordmark" style="font-size:1.05rem;">CashWa<span class="rupee">₹</span>den</span>
+        <span>MIT License · React, TypeScript, Capacitor 9 &amp; Google ML Kit</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Lazy-YR/CashWarden" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+        <a href="https://github.com/Lazy-YR/CashWarden/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://consumerhelpline.gov.in" target="_blank" rel="noopener noreferrer">Consumer Helpline (1915)</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // 1. Load home.png from docs/screenshots/home.png with automatic fallbacks to other repo paths
+    (function () {
+      var img = document.getElementById('app-home-img');
+      var fallback = document.getElementById('app-home-fallback');
+      if (!img) return;
+      var candidates = [
+        './screenshots/home.png',
+        './home.png',
+        'https://raw.githubusercontent.com/Lazy-YR/CashWarden/main/docs/screenshots/home.png',
+        'https://raw.githubusercontent.com/Lazy-YR/CashWarden/main/home.png',
+        'https://raw.githubusercontent.com/Lazy-YR/CashWarden/main/screenshots/home.png'
+      ];
+      var idx = 0;
+      img.addEventListener('error', function () {
+        idx += 1;
+        if (idx < candidates.length) {
+          img.src = candidates[idx];
+        } else {
+          img.style.display = 'none';
+          if (fallback) fallback.style.display = 'block';
+        }
+      });
+    })();
+
+    // 2. Resolve direct .apk download URL from latest GitHub Release
+    (function () {
+      var REPO = 'Lazy-YR/CashWarden';
+      var apkLinks = document.querySelectorAll('.js-apk-link');
+      var apkLabels = document.querySelectorAll('.js-apk-label');
+      var meta = document.getElementById('apk-version-meta');
+
+      fetch('https://api.github.com/repos/' + REPO + '/releases/latest', {
+        headers: { Accept: 'application/vnd.github+json' }
+      })
+        .then(function (res) {
+          if (!res.ok) throw new Error('No release found');
+          return res.json();
+        })
+        .then(function (release) {
+          var assets = Array.isArray(release.assets) ? release.assets : [];
+          var apk = assets.find(function (a) {
+            return typeof a.name === 'string' && a.name.toLowerCase().endsWith('.apk');
+          });
+          var tag = release.tag_name || 'Latest';
+          if (apk && apk.browser_download_url) {
+            var mb = apk.size ? (apk.size / (1024 * 1024)).toFixed(1) + ' MB' : '';
+            apkLinks.forEach(function (el) {
+              el.href = apk.browser_download_url;
+              el.setAttribute('download', apk.name);
+            });
+            apkLabels.forEach(function (el) {
+              el.textContent = 'Download APK (' + tag + ')';
+            });
+            if (meta) {
+              meta.textContent = 'Android APK · ' + tag + (mb ? ' · ' + mb : '') + ' · Direct download from GitHub Releases';
+            }
+          } else {
+            apkLinks.forEach(function (el) {
+              el.href = release.html_url || ('https://github.com/' + REPO + '/releases/latest');
+            });
+          }
+        })
+        .catch(function () {
+          apkLinks.forEach(function (el) {
+            el.href = 'https://github.com/' + REPO + '/releases';
+          });
+        });
+    })();
+  </script>
+</body>
+</html>
