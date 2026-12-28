@@ -291,7 +291,7 @@
     }
 
     .section-header {
-      max-width: 640px;
+      max-width: 660px;
       margin-bottom: 40px;
     }
 
@@ -542,6 +542,60 @@
       margin-bottom: 16px;
     }
 
+    /* Roadmap & Open-Core Promise */
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .roadmap-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .roadmap-tag {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+    }
+
+    .roadmap-card h3 {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--fg);
+    }
+
+    .roadmap-card p {
+      font-size: 0.9rem;
+      color: var(--fg-soft);
+      line-height: 1.6;
+    }
+
+    .foss-pledge {
+      margin-top: 24px;
+      padding: 22px 26px;
+      border-radius: 14px;
+      background: var(--accent-tint);
+      border: 1px solid rgba(20, 69, 47, 0.22);
+      color: var(--fg-soft);
+      font-size: 0.92rem;
+    }
+
+    .foss-pledge strong {
+      color: var(--accent);
+      font-weight: 800;
+    }
+
     /* Install Steps */
     .steps {
       display: grid;
@@ -550,7 +604,7 @@
     }
 
     .step {
-      background: var(--surface);
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 24px;
@@ -579,7 +633,7 @@
     /* Bottom Action Band */
     .closing {
       padding: 68px 0;
-      background: var(--surface);
+      background: var(--bg);
       border-bottom: 1px solid var(--border);
     }
 
@@ -671,7 +725,7 @@
       .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .tier-grid, .two-col { grid-template-columns: 1fr; }
       .four-col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .steps { grid-template-columns: 1fr; }
+      .roadmap-grid, .steps { grid-template-columns: 1fr; }
     }
 
     @media (max-width: 600px) {
@@ -966,8 +1020,43 @@
     </div>
   </section>
 
-  <!-- Install Steps -->
+  <!-- Roadmap & Open-Core Commitment -->
   <section class="section">
+    <div class="container">
+      <div class="section-header">
+        <div class="kicker">Future Roadmap</div>
+        <h2>Growing globally while staying FOSS at the core</h2>
+        <p>CashWarden is built to expand across platforms and regions without ever locking basic consumer protection behind a paywall.</p>
+      </div>
+
+      <div class="roadmap-grid">
+        <article class="roadmap-card">
+          <span class="roadmap-tag">Platform · Planned</span>
+          <h3>iOS Version (iPhone &amp; iPad)</h3>
+          <p>Bring the same offline-first Capacitor 9 codebase to Apple devices using Apple VisionKit Document Scanner, native Apple Vision OCR, and Face ID / Keychain vault encryption.</p>
+        </article>
+
+        <article class="roadmap-card">
+          <span class="roadmap-tag">Global · Planned</span>
+          <h3>Localization &amp; Region Settings</h3>
+          <p>Add built-in region presets for currency (<code>₹</code>, <code>$</code>, <code>€</code>, <code>£</code>), date formats (<code>DD/MM/YYYY</code> or <code>MM/DD/YYYY</code>), regional bank statement formats, and local consumer helplines (1915 India, FTC/CFPB US, Citizens Advice UK).</p>
+        </article>
+
+        <article class="roadmap-card">
+          <span class="roadmap-tag">Optional Hosted Tier · Planned</span>
+          <h3>CashWarden Pro (Opt-In Cloud)</h3>
+          <p>An affordable optional subscription covering only services that require real server costs: zero-knowledge encrypted multi-device sync, shared family vaults across phones, and managed Cloud Vision credits so non-technical users do not have to configure API keys.</p>
+        </article>
+      </div>
+
+      <div class="foss-pledge">
+        <strong>Our Open-Source Promise:</strong> Every offline feature in CashWarden (document scanning, on-device OCR, parsing, red flags, anomaly alerts, claim kits, local encrypted backups, and Bring-Your-Own-Key Vision) stays 100% free and open source under the MIT License. You will never be forced to create an account, upload bills to a cloud server, or pay to protect your own receipts.
+      </div>
+    </div>
+  </section>
+
+  <!-- Install Steps -->
+  <section class="section section-alt">
     <div class="container">
       <div class="section-header">
         <div class="kicker">Installation</div>
